@@ -25,6 +25,10 @@ public partial class WidgetWindow : Window
     private List<TimeDisplayItem> _items = [];
     private bool _isEmbedded;
 
+    // Title-bar click (without dragging) collapses the widget to just its title.
+    private bool _isCollapsed;
+    private bool _pressOnTitle;
+
     // Widget top-left in SCREEN PHYSICAL PIXELS — the single source of truth for position,
     // whether embedded (child of WorkerW) or a normal top-level window. See WidgetGeometry.
     private int _posX;
@@ -149,8 +153,47 @@ public partial class WidgetWindow : Window
 
     public void ApplyShowTitleBar(bool show)
     {
+        // Without a title bar there'd be no way to expand again.
+        if (!show) _isCollapsed = false;
         TitleBarGrid.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        TitleBarSeparator.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ApplyCollapsed();
+    }
+
+    // ── Collapse / expand (title-bar click) ─────────────────────────────────
+
+    private void SetCollapsed(bool collapsed)
+    {
+        if (collapsed && TitleBarGrid.Visibility != Visibility.Visible) return;
+        _isCollapsed = collapsed;
+        ApplyCollapsed();
+    }
+
+    /// <summary>
+    /// Collapsed shows only the title row. The window sizes to its content, so the border's width is
+    /// pinned to its expanded width while collapsed (otherwise the title bar shrinks to the title text
+    /// and leaves nothing to click to expand); height still shrinks to the title row.
+    /// </summary>
+    private void ApplyCollapsed()
+    {
+        bool showTitle = TitleBarGrid.Visibility == Visibility.Visible;
+        if (_isCollapsed)
+        {
+            if (double.IsNaN(WidgetBorder.Width) && WidgetBorder.ActualWidth > 0)
+                WidgetBorder.Width = WidgetBorder.ActualWidth;
+        }
+        else
+        {
+            WidgetBorder.Width = double.NaN;
+        }
+        TimeList.Visibility          = _isCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        TitleBarSeparator.Visibility = (showTitle && !_isCollapsed) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private bool IsOnTitleBar(object? source)
+    {
+        for (var d = source as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+            if (d == TitleBarGrid) return true;
+        return false;
     }
 
     private void Tick()
@@ -293,7 +336,9 @@ public partial class WidgetWindow : Window
 
         // Manual drag (DragMove() fails on Windows 10 with AllowsTransparency=True + WindowStyle=None,
         // and doesn't work at all for a window embedded in WorkerW). Everything is in screen pixels.
+        // A press on the title bar still drags; it only toggles collapse if released without moving.
         SnapshotStart();
+        _pressOnTitle = IsOnTitleBar(e.OriginalSource);
         _isDragging = true;
         SetCapturedCursor(Cursors.SizeAll);
         WidgetBorder.CaptureMouse();
@@ -352,7 +397,21 @@ public partial class WidgetWindow : Window
     private void Widget_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (!_isDragging && !_isResizing) return;
+
+        bool toggle = false;
+        if (_isDragging && _pressOnTitle)
+        {
+            var c = DesktopService.GetCursorPosition();
+            toggle = Math.Abs(c.X - _startCursor.X) <= SystemParameters.MinimumHorizontalDragDistance * DpiX
+                  && Math.Abs(c.Y - _startCursor.Y) <= SystemParameters.MinimumVerticalDragDistance * DpiY;
+        }
+        _pressOnTitle = false;
+
+        if (toggle)
+            MoveTo(_startX, _startY);   // undo any sub-threshold jitter before the position is saved
         EndDragOrResize();
+        if (toggle)
+            SetCollapsed(!_isCollapsed);
         UpdateHoverCursor(GetResizeZone(e.GetPosition(WidgetBorder)));
         e.Handled = true;
     }
@@ -401,7 +460,8 @@ public partial class WidgetWindow : Window
     /// Bottom corners always resize. Top corners only resize when the title bar is
     /// hidden — while it's shown, the top of the widget is the drag/move zone instead.
     /// </summary>
-    private ResizeZone GetResizeZone(Point pos) =>
+    // While collapsed there are no time rows to scale, so the whole title row drags / toggles.
+    private ResizeZone GetResizeZone(Point pos) => _isCollapsed ? ResizeZone.None :
         WidgetGeometry.HitTest(pos.X, pos.Y, WidgetBorder.ActualWidth, WidgetBorder.ActualHeight,
                                allowTopCorners: !_widget.ShowTitleBar);
 
