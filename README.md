@@ -235,7 +235,7 @@ dotnet publish WinWidgetTime.csproj -c Release -r win-x64 --self-contained false
 
 Output: `bin\Release\net10.0-windows10.0.17763.0\win-x64\publish\`
 
-This produces a **single `WinWidgetTime.exe`** (all managed assemblies bundled) plus the `Assets\` folder. Users need only the .NET 10 Desktop Runtime — no SDK required.
+This produces a **single self-contained `WinWidgetTime.exe`** — the .NET runtime, all managed assemblies and the About-dialog logo are inside it, so no .NET install is needed and several widget exes can share one folder. Managed code runs straight from the exe; only WPF's few native DLLs are unpacked to `%TEMP%\.net\`. (`IncludeAllContentForSelfExtract` is deliberately not used: it unpacks every assembly to `%TEMP%`, where Windows cleanup can delete not-yet-loaded ones and crash the app at shutdown/restart.)
 
 ### Build and install via batch script
 

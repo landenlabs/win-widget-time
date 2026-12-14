@@ -18,8 +18,8 @@ public partial class AboutWindow : Window
 
         VersionText.Text = $"v{AppVersion()}  ·  World clock desktop widget";
 
-        var mp4 = Path.Combine(AppContext.BaseDirectory, "Assets", "landenlabs.mp4");
-        if (File.Exists(mp4))
+        var mp4 = ExtractLogoVideo();
+        if (mp4 != null)
         {
             LogoPlayer.MediaEnded += (_, _) =>
             {
@@ -37,13 +37,44 @@ public partial class AboutWindow : Window
         }
         else
         {
-            var png = Path.Combine(AppContext.BaseDirectory, "Assets", "landenlabs.png");
-            if (File.Exists(png))
+            try
             {
-                LogoFallback.Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(png));
+                LogoFallback.Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(LogoPngUri));
                 LogoFallback.Visibility = System.Windows.Visibility.Visible;
             }
+            catch { }
         }
+    }
+
+    private const string LogoPngUri = "pack://application:,,,/Assets/landenlabs.png";
+
+    /// <summary>
+    /// MediaElement can only play from a file, so the logo video embedded in the exe is copied to
+    /// %LOCALAPPDATA%\&lt;app&gt;\ on demand. Deliberately not the single-file extraction dir under
+    /// %TEMP%: Windows cleanup deletes files there while the app runs. Returns null on any failure
+    /// (caller falls back to the png).
+    /// </summary>
+    private static string? ExtractLogoVideo()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            using var res = asm.GetManifestResourceStream("landenlabs.mp4");
+            if (res is null) return null;
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                asm.GetName().Name ?? "WinWidget");
+            var path = Path.Combine(dir, "landenlabs.mp4");
+            var existing = new FileInfo(path);
+            if (existing.Exists && existing.Length == res.Length) return path;
+
+            Directory.CreateDirectory(dir);
+            var tmp = path + ".tmp";
+            using (var fs = File.Create(tmp)) res.CopyTo(fs);
+            File.Move(tmp, path, overwrite: true);
+            return path;
+        }
+        catch { return null; }
     }
 
     /// <summary>

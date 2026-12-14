@@ -38,13 +38,14 @@ if errorlevel 1 (
 ::   PublishSingleFile                       emit one .exe
 ::   EnableCompressionInSingleFile           compress the bundled assemblies (smaller .exe)
 ::   IncludeNativeLibrariesForSelfExtract    pull native libraries inside the .exe
-::   IncludeAllContentForSelfExtract         bundle Assets (logo) inside the .exe too
+:: NOT IncludeAllContentForSelfExtract: it unpacks every managed DLL to %TEMP%\.net\, where Windows
+:: cleanup deletes not-yet-loaded ones while the app runs (crash at shutdown/restart). Managed code
+:: runs straight from the .exe instead; the logo assets are embedded resources (see .csproj).
 dotnet publish WinWidgetTime.csproj -c Release -r win-x64 ^
   --self-contained true ^
   -p:PublishSingleFile=true ^
   -p:EnableCompressionInSingleFile=true ^
-  -p:IncludeNativeLibrariesForSelfExtract=true ^
-  -p:IncludeAllContentForSelfExtract=true
+  -p:IncludeNativeLibrariesForSelfExtract=true
 if errorlevel 1 (
     echo ERROR: dotnet publish failed.
     exit /b 1

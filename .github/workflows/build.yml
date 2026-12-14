@@ -30,7 +30,6 @@ jobs:
         -p:PublishSingleFile=true
         -p:EnableCompressionInSingleFile=true
         -p:IncludeNativeLibrariesForSelfExtract=true
-        -p:IncludeAllContentForSelfExtract=true
         -o publish
 
     - name: Zip artifacts
